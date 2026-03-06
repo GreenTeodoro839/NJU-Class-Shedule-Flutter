@@ -154,7 +154,8 @@ class CourseTableViewState extends State<CourseTableView> {
     try {
       final prefs = await SharedPreferences.getInstance();
       final scheduler = ClassReminderScheduler(prefs: prefs);
-      if (!scheduler.isEnabled) return;
+      final enabled = await scheduler.getEnabled();
+      if (!enabled) return;
 
       // 获取当前课表的所有课程
       final courseProvider = CourseProvider();
@@ -187,7 +188,7 @@ class CourseTableViewState extends State<CourseTableView> {
       if (todayCourses.isEmpty) return;
 
       // 使用南大时间模板调度
-      scheduler.scheduleForToday(
+      await scheduler.scheduleForToday(
         courses: todayCourses,
         template: SchoolTimeTemplate.nanjingUniversity,
       );

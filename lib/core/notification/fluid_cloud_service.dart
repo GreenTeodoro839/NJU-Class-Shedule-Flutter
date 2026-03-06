@@ -163,4 +163,67 @@ class FluidCloudService {
       return 0;
     }
   }
+
+  // -----------------------------------------------------------
+  // 功能开关（原生层持久化，控制 AlarmManager + 通知）
+  // -----------------------------------------------------------
+
+  /// 设置功能开关（原生层）
+  /// 关闭时自动取消所有 AlarmManager 闹钟 + 前台服务 + 通知
+  Future<bool> setEnabled(bool enabled) async {
+    if (!Platform.isAndroid) return false;
+    try {
+      final result = await _channel.invokeMethod('setFluidCloudEnabled', {
+        'enabled': enabled,
+      });
+      return result == true;
+    } catch (e) {
+      print('[FluidCloudService] setEnabled 失败: $e');
+      return false;
+    }
+  }
+
+  /// 查询功能开关状态（原生层）
+  Future<bool> getEnabled() async {
+    if (!Platform.isAndroid) return false;
+    try {
+      final result = await _channel.invokeMethod('getFluidCloudEnabled');
+      return result == true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // -----------------------------------------------------------
+  // AlarmManager 离线调度
+  // -----------------------------------------------------------
+
+  /// 批量调度 AlarmManager 闹钟
+  /// [alarms] 是 JSON 数组字符串，每项包含:
+  ///   activityId, courseName, classroom, teacher,
+  ///   triggerAtMs, startTimeMs, endTimeMs, color
+  Future<bool> scheduleAlarms(String alarmsJson) async {
+    if (!Platform.isAndroid) return false;
+    try {
+      final result = await _channel.invokeMethod('scheduleAlarms', {
+        'alarmsJson': alarmsJson,
+      });
+      return result == true;
+    } catch (e) {
+      print('[FluidCloudService] scheduleAlarms 失败: $e');
+      return false;
+    }
+  }
+
+  /// 取消所有 AlarmManager 闹钟 + 前台服务 + 通知
+  Future<bool> cancelAllAlarms() async {
+    if (!Platform.isAndroid) return false;
+    try {
+      final result = await _channel.invokeMethod('cancelAllAlarms');
+      return result == true;
+    } catch (e) {
+      print('[FluidCloudService] cancelAllAlarms 失败: $e');
+      return false;
+    }
+  }
 }

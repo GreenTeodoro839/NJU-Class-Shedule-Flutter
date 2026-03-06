@@ -34,9 +34,10 @@ class _FluidCloudSettingsViewState extends State<FluidCloudSettingsView> {
 
     final support = await fluidCloud.checkSupport();
     final count = await fluidCloud.getActiveCount();
+    final enabled = await scheduler.getEnabled();
 
     setState(() {
-      _enabled = scheduler.isEnabled;
+      _enabled = enabled;
       _advanceMinutes = scheduler.advanceMinutes;
       _supportInfo = support;
       _activeCount = count;
@@ -47,11 +48,9 @@ class _FluidCloudSettingsViewState extends State<FluidCloudSettingsView> {
   Future<void> _setEnabled(bool value) async {
     final prefs = await SharedPreferences.getInstance();
     final scheduler = ClassReminderScheduler(prefs: prefs);
-    scheduler.isEnabled = value;
 
-    if (!value) {
-      scheduler.cancelAll();
-    }
+    // 原生层: 开启/关闭，关闭时自动清除所有闹钟+服务+通知
+    await scheduler.setEnabled(value);
 
     setState(() {
       _enabled = value;

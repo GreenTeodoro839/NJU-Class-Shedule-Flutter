@@ -73,6 +73,42 @@ public class MainActivity extends FlutterActivity {
                     result.success(count);
                     break;
 
+                // ---- AlarmManager 离线调度 ----
+
+                case "setFluidCloudEnabled": {
+                    Boolean enabled = call.argument("enabled");
+                    ClassAlarmScheduler alarmScheduler = new ClassAlarmScheduler(this);
+                    alarmScheduler.setEnabled(enabled != null && enabled);
+                    // setEnabled(false) 内部会自动 cancelAll()
+                    result.success(true);
+                    break;
+                }
+
+                case "getFluidCloudEnabled": {
+                    ClassAlarmScheduler alarmScheduler = new ClassAlarmScheduler(this);
+                    result.success(alarmScheduler.isEnabled());
+                    break;
+                }
+
+                case "scheduleAlarms": {
+                    String alarmsJson = call.argument("alarmsJson");
+                    if (alarmsJson == null) {
+                        result.error("INVALID_ARGS", "缺少 alarmsJson", null);
+                        break;
+                    }
+                    ClassAlarmScheduler alarmScheduler = new ClassAlarmScheduler(this);
+                    alarmScheduler.scheduleBatch(alarmsJson);
+                    result.success(true);
+                    break;
+                }
+
+                case "cancelAllAlarms": {
+                    ClassAlarmScheduler alarmScheduler = new ClassAlarmScheduler(this);
+                    alarmScheduler.cancelAll();
+                    result.success(true);
+                    break;
+                }
+
                 default:
                     result.notImplemented();
             }
