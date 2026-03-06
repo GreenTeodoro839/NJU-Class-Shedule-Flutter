@@ -13,6 +13,7 @@ import '../Import/ImportView.dart';
 import '../Lecture/LecturesView.dart';
 import '../About/AboutView.dart';
 import '../AddCourse/AddCourseView.dart';
+import 'FluidCloudSettingsView.dart';
 import 'MoreSettingsView.dart';
 import 'WidgetSettingsView.dart';
 import '../Share/ShareView.dart';
@@ -167,6 +168,17 @@ class _SettingsViewState extends State<SettingsView> {
                     Navigator.of(context).push(MaterialPageRoute(
                         builder: (BuildContext context) =>
                             const WidgetSettingsView()));
+                  },
+                ),
+              // 流体云课前提醒 - Android only
+              if (Platform.isAndroid)
+                ListTile(
+                  title: const Text('流体云课前提醒'),
+                  subtitle: const Text('上课前在状态栏显示倒计时通知'),
+                  onTap: () {
+                    Navigator.of(context).push(MaterialPageRoute(
+                        builder: (BuildContext context) =>
+                            const FluidCloudSettingsView()));
                   },
                 ),
               const WeekChanger(),

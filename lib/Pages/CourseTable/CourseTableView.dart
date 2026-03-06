@@ -1,7 +1,13 @@
+import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/services.dart';
 
 import '../../Resources/Constant.dart';
 import '../../Utils/WidgetHelper.dart';
+import '../../core/notification/class_reminder_scheduler.dart';
+import '../../core/widget_data/models/widget_course.dart';
+import '../../core/widget_data/models/school_time_template.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../generated/l10n.dart';
 import 'package:flutter/material.dart';
 import 'package:scoped_model/scoped_model.dart';
@@ -104,6 +110,9 @@ class CourseTableViewState extends State<CourseTableView> {
     WidgetHelper.refreshWidget(_tableIndex);
     // WidgetHelper.runMockTest();
 
+    // 流体云课前提醒调度（仅 Android）
+    _scheduleFluidCloudReminders(_tableIndex, _nowWeekNum);
+
     _freeCourseNum = _presenter.freeCourses.length;
 
     try {
@@ -137,6 +146,54 @@ class CourseTableViewState extends State<CourseTableView> {
     }
 
     return true;
+  }
+
+  /// 调度流体云课前提醒（仅 Android）
+  void _scheduleFluidCloudReminders(int tableId, int currentWeek) async {
+    if (!Platform.isAndroid) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final scheduler = ClassReminderScheduler(prefs: prefs);
+      if (!scheduler.isEnabled) return;
+
+      // 获取当前课表的所有课程
+      final courseProvider = CourseProvider();
+      final allCoursesMap = await courseProvider.getAllCourses(tableId);
+
+      // 筛选今天的课程（匹配 weekDay 和 当前教学周）
+      final todayWeekDay = DateTime.now().weekday; // 1=Mon, 7=Sun
+      final List<WidgetCourse> todayCourses = [];
+
+      for (final courseMap in allCoursesMap) {
+        final course = Course.fromMap(courseMap as Map<String, dynamic>);
+        if (course.weekTime != todayWeekDay) continue;
+
+        // 检查当前周是否在 weeks 列表中
+        final weeksStr = course.weeks ?? '[]';
+        List<int> weeksList = [];
+        try {
+          final decoded = (weeksStr.startsWith('['))
+              ? List<dynamic>.from(jsonDecode(weeksStr))
+              : <dynamic>[];
+          weeksList = decoded.map((e) => e as int).toList();
+        } catch (_) {}
+
+        if (!weeksList.contains(currentWeek)) continue;
+
+        // 转换为 WidgetCourse
+        todayCourses.add(WidgetCourse.fromCourse(courseMap, 'nju'));
+      }
+
+      if (todayCourses.isEmpty) return;
+
+      // 使用南大时间模板调度
+      scheduler.scheduleForToday(
+        courses: todayCourses,
+        template: SchoolTimeTemplate.nanjingUniversity,
+      );
+    } catch (e) {
+      print('[FluidCloud] 调度提醒失败: $e');
+    }
   }
 
   Future<List<Widget>> _buildClassesWidgetListByWeek(

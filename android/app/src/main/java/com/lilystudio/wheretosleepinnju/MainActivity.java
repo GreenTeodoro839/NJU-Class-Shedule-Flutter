@@ -1,35 +1,185 @@
 package com.lilystudio.wheretosleepinnju;
 
+import android.graphics.Color;
+import android.os.Build;
 import android.os.Bundle;
+import android.util.Log;
+
+import java.text.SimpleDateFormat;
+import java.util.Calendar;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+
 import io.flutter.embedding.android.FlutterActivity;
 import io.flutter.embedding.engine.FlutterEngine;
-import io.flutter.plugins.GeneratedPluginRegistrant;
-import com.umeng.analytics.MobclickAgent;
+import io.flutter.plugin.common.MethodCall;
+import io.flutter.plugin.common.MethodChannel;
 
 public class MainActivity extends FlutterActivity {
-//    @Override
-//    public void configureFlutterEngine(FlutterEngine flutterEngine) {
-//        GeneratedPluginRegistrant.registerWith(flutterEngine);
-//    }
-//
-//    @Override
-//    protected void onCreate(Bundle savedInstanceState) {
-//        super.onCreate(savedInstanceState);
-//        com.lilystudio.wheretosleepinnju.UmengSdkPlugin.setContext(this);
-//        android.util.Log.i("UMLog", "onCreate@MainActivity");
-//    }
-//
-//    @Override
-//    protected void onPause() {
-//        super.onPause();
-//        MobclickAgent.onPause(this);
-//        android.util.Log.i("UMLog", "onPause@MainActivity");
-//    }
-//
-//    @Override
-//    protected void onResume() {
-//        super.onResume();
-//        MobclickAgent.onResume(this);
-//        android.util.Log.i("UMLog", "onResume@MainActivity");
-//    }
+
+    private static final String TAG = "MainActivity";
+    private static final String CHANNEL_FLUID_CLOUD = "com.wheretosleepinnju/fluid_cloud";
+
+    @Override
+    public void configureFlutterEngine(FlutterEngine flutterEngine) {
+        super.configureFlutterEngine(flutterEngine);
+
+        // 注册流体云通知 MethodChannel
+        new MethodChannel(flutterEngine.getDartExecutor().getBinaryMessenger(), CHANNEL_FLUID_CLOUD)
+                .setMethodCallHandler(this::handleFluidCloudCall);
+
+        Log.i(TAG, "MethodChannel 已注册: " + CHANNEL_FLUID_CLOUD);
+    }
+
+    /**
+     * 处理来自 Flutter 的流体云通知调用
+     */
+    private void handleFluidCloudCall(MethodCall call, MethodChannel.Result result) {
+        Log.i(TAG, "收到 Flutter 调用: " + call.method);
+
+        try {
+            switch (call.method) {
+                case "startClassReminder":
+                    handleStartClassReminder(call, result);
+                    break;
+
+                case "updateNotification":
+                    handleUpdateNotification(call, result);
+                    break;
+
+                case "endNotification":
+                    handleEndNotification(call, result);
+                    break;
+
+                case "endAllNotifications":
+                    FluidCloudNotificationManager.getInstance(this).endAllNotifications();
+                    ClassReminderService.stopAllReminders(this);
+                    result.success(true);
+                    break;
+
+                case "isFluidCloudSupported": {
+                    Map<String, Object> info = new HashMap<>();
+                    info.put("isColorOS", FluidCloudNotificationManager.isColorOS());
+                    info.put("supportsLiveUpdate", FluidCloudNotificationManager.supportsLiveUpdate());
+                    info.put("sdkVersion", Build.VERSION.SDK_INT);
+                    info.put("brand", Build.BRAND);
+                    result.success(info);
+                    break;
+                }
+
+                case "getActiveCount":
+                    int count = FluidCloudNotificationManager.getInstance(this).getActiveCount();
+                    result.success(count);
+                    break;
+
+                default:
+                    result.notImplemented();
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "处理调用失败: " + e.getMessage(), e);
+            result.error("FLUID_CLOUD_ERROR", e.getMessage(), null);
+        }
+    }
+
+    private void handleStartClassReminder(MethodCall call, MethodChannel.Result result) {
+        String activityId = call.argument("activityId");
+        String courseName = call.argument("courseName");
+        String classroom  = call.argument("classroom");
+        String teacher    = call.argument("teacher");
+
+        // 时间参数
+        long startTimeMs = parseLongArg(call.argument("startTimeMs"));
+        long endTimeMs   = parseLongArg(call.argument("endTimeMs"));
+
+        // 颜色
+        int color = 0;
+        String colorStr = call.argument("color");
+        if (colorStr != null && !colorStr.isEmpty()) {
+            try {
+                color = Color.parseColor(colorStr);
+            } catch (Exception e) {
+                // ignore bad color
+            }
+        }
+
+        if (activityId == null || courseName == null || startTimeMs == 0) {
+            result.error("INVALID_ARGS", "缺少必要参数: activityId, courseName, startTimeMs", null);
+            return;
+        }
+
+        // 通过前台服务启动，确保倒计时持续更新
+        ClassReminderService.startReminder(
+                this, activityId, courseName, classroom, teacher,
+                startTimeMs, endTimeMs, color
+        );
+
+        result.success(true);
+    }
+
+    private void handleUpdateNotification(MethodCall call, MethodChannel.Result result) {
+        String activityId = call.argument("activityId");
+        String courseName = call.argument("courseName");
+        String classroom  = call.argument("classroom");
+        String statusText = call.argument("statusText");
+        long whenMs = parseLongArg(call.argument("whenMs"));
+
+        Boolean isOngoing   = call.argument("isOngoing");
+        Boolean isCountDown = call.argument("isCountDown");
+
+        FluidCloudNotificationManager.getInstance(this).updateNotification(
+                activityId, courseName, classroom, statusText,
+                whenMs,
+                isOngoing != null ? isOngoing : true,
+                isCountDown != null ? isCountDown : true
+        );
+
+        result.success(true);
+    }
+
+    private void handleEndNotification(MethodCall call, MethodChannel.Result result) {
+        String activityId = call.argument("activityId");
+        if (activityId != null) {
+            FluidCloudNotificationManager.getInstance(this).endNotification(activityId);
+            ClassReminderService.stopReminder(this, activityId);
+        }
+        result.success(true);
+    }
+
+    /**
+     * 从 MethodCall 参数安全地解析 long 值
+     * 支持 Long / Integer / String("HH:mm" 或 ISO8601) 类型
+     */
+    private long parseLongArg(Object obj) {
+        if (obj == null) return 0;
+        if (obj instanceof Long) return (Long) obj;
+        if (obj instanceof Integer) return ((Integer) obj).longValue();
+        if (obj instanceof Double) return ((Double) obj).longValue();
+        if (obj instanceof String) return parseTimeToMs((String) obj);
+        return 0;
+    }
+
+    /**
+     * 解析 "HH:mm" 格式的时间字符串为今天的 Unix 毫秒时间戳
+     */
+    private long parseTimeToMs(String timeStr) {
+        try {
+            if (timeStr.contains("T") || timeStr.length() > 10) {
+                // ISO8601 格式
+                SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.getDefault());
+                return sdf.parse(timeStr).getTime();
+            }
+            // "HH:mm" 格式 → 今天
+            String[] parts = timeStr.split(":");
+            Calendar cal = Calendar.getInstance();
+            cal.set(Calendar.HOUR_OF_DAY, Integer.parseInt(parts[0]));
+            cal.set(Calendar.MINUTE, Integer.parseInt(parts[1]));
+            cal.set(Calendar.SECOND, 0);
+            cal.set(Calendar.MILLISECOND, 0);
+            return cal.getTimeInMillis();
+        } catch (Exception e) {
+            Log.w(TAG, "时间解析失败: " + timeStr + " → " + e.getMessage());
+            return 0;
+        }
+    }
 }
