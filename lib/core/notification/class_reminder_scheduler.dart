@@ -101,18 +101,35 @@ class ClassReminderScheduler {
 
     for (final course in courses) {
       final period = course.getTimePeriod(template);
-      if (period == null) continue;
+      if (period == null) {
+        print('[Scheduler] ⚠️ ${course.name}: getTimePeriod 返回 null '
+            '(startPeriod=${course.startPeriod}, periodCount=${course.periodCount})');
+        continue;
+      }
 
       final startTime = _parseTimeToday(period.startTime);
       final endTime = _parseTimeToday(period.endTime);
-      if (startTime == null || endTime == null) continue;
+      if (startTime == null || endTime == null) {
+        print('[Scheduler] ⚠️ ${course.name}: 时间解析失败 '
+            '(${period.startTime} → $startTime, ${period.endTime} → $endTime)');
+        continue;
+      }
 
       // 已结束的课跳过
-      if (now.isAfter(endTime)) continue;
+      if (now.isAfter(endTime)) {
+        print('[Scheduler] 跳过已结束: ${course.name} (endTime=$endTime)');
+        continue;
+      }
 
       final triggerTime = startTime.subtract(advance);
       final activityId = 'class_${course.id}_${startTime.millisecondsSinceEpoch}';
       final colorHex = course.color != null ? '#${course.color}' : null;
+
+      print('[Scheduler] 课程: ${course.name}'
+          ' | 上课=${period.startTime} 下课=${period.endTime}'
+          ' | 触发时间=$triggerTime'
+          ' | 现在=$now'
+          ' | 已过触发=${now.isAfter(triggerTime)}');
 
       // ---- Dart Timer（前台精确触发）----
       if (now.isAfter(triggerTime)) {
@@ -148,8 +165,11 @@ class ClassReminderScheduler {
     // 批量注册 AlarmManager 闹钟
     if (alarmBatch.isNotEmpty) {
       final json = jsonEncode(alarmBatch);
+      print('[Scheduler] AlarmManager 批量数据: $json');
       final ok = await _fluidCloud.scheduleAlarms(json);
       print('[Scheduler] AlarmManager 批量调度: ${alarmBatch.length} 个, 结果=$ok');
+    } else {
+      print('[Scheduler] 没有需要 AlarmManager 调度的闹钟（所有课程已过触发时间或已触发）');
     }
 
     print('[Scheduler] 调度完成: ${_pendingTimers.length} Timer + ${alarmBatch.length} Alarm');
@@ -180,22 +200,30 @@ class ClassReminderScheduler {
     DateTime endTime,
     String activityId,
   ) async {
-    print('[Scheduler] 触发提醒: ${course.name} ($activityId)');
+    print('[Scheduler] 🔔 触发提醒: ${course.name} ($activityId)');
+    print('[Scheduler]   startTimeMs=${startTime.millisecondsSinceEpoch}'
+        ' endTimeMs=${endTime.millisecondsSinceEpoch}'
+        ' color=${course.color}');
 
-    final success = await _fluidCloud.startClassReminder(
-      activityId: activityId,
-      courseName: course.name,
-      classroom: course.classroom,
-      teacher: course.teacher,
-      startTimeMs: startTime.millisecondsSinceEpoch,
-      endTimeMs: endTime.millisecondsSinceEpoch,
-      color: course.color != null ? '#${course.color}' : null,
-    );
+    try {
+      final success = await _fluidCloud.startClassReminder(
+        activityId: activityId,
+        courseName: course.name,
+        classroom: course.classroom,
+        teacher: course.teacher,
+        startTimeMs: startTime.millisecondsSinceEpoch,
+        endTimeMs: endTime.millisecondsSinceEpoch,
+        color: course.color != null ? '#${course.color}' : null,
+      );
 
-    if (success) {
-      print('[Scheduler] ✅ 通知已发出: ${course.name}');
-    } else {
-      print('[Scheduler] ❌ 通知发送失败: ${course.name}');
+      if (success) {
+        print('[Scheduler] ✅ 通知已发出: ${course.name}');
+      } else {
+        print('[Scheduler] ❌ 通知返回 false: ${course.name}');
+      }
+    } catch (e, st) {
+      print('[Scheduler] ❌ 通知异常: $e');
+      print('[Scheduler] StackTrace: $st');
     }
   }
 

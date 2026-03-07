@@ -226,4 +226,18 @@ class FluidCloudService {
       return false;
     }
   }
+
+  /// 发送一个测试通知（验证通知通道是否正常）
+  Future<bool> testNotification() async {
+    if (!Platform.isAndroid) return false;
+    try {
+      print('[FluidCloudService] 发送测试通知...');
+      final result = await _channel.invokeMethod('testNotification');
+      print('[FluidCloudService] 测试通知结果: $result');
+      return result == true;
+    } catch (e) {
+      print('[FluidCloudService] testNotification 失败: $e');
+      return false;
+    }
+  }
 }

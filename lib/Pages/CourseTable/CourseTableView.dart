@@ -152,17 +152,21 @@ class CourseTableViewState extends State<CourseTableView> {
   void _scheduleFluidCloudReminders(int tableId, int currentWeek) async {
     if (!Platform.isAndroid) return;
     try {
+      print('[FluidCloud] 开始调度: tableId=$tableId, currentWeek=$currentWeek');
       final prefs = await SharedPreferences.getInstance();
       final scheduler = ClassReminderScheduler(prefs: prefs);
       final enabled = await scheduler.getEnabled();
+      print('[FluidCloud] 功能开关: $enabled');
       if (!enabled) return;
 
       // 获取当前课表的所有课程
       final courseProvider = CourseProvider();
       final allCoursesMap = await courseProvider.getAllCourses(tableId);
+      print('[FluidCloud] 课程总数: ${allCoursesMap.length}');
 
       // 筛选今天的课程（匹配 weekDay 和 当前教学周）
       final todayWeekDay = DateTime.now().weekday; // 1=Mon, 7=Sun
+      print('[FluidCloud] 今天星期: $todayWeekDay');
       final List<WidgetCourse> todayCourses = [];
 
       for (final courseMap in allCoursesMap) {
@@ -181,10 +185,13 @@ class CourseTableViewState extends State<CourseTableView> {
 
         if (!weeksList.contains(currentWeek)) continue;
 
+        print('[FluidCloud] ✅ 匹配课程: ${course.name} '
+            'weekTime=${course.weekTime} startTime=${course.startTime}');
         // 转换为 WidgetCourse
         todayCourses.add(WidgetCourse.fromCourse(courseMap, 'nju'));
       }
 
+      print('[FluidCloud] 今日匹配课程数: ${todayCourses.length}');
       if (todayCourses.isEmpty) return;
 
       // 使用南大时间模板调度

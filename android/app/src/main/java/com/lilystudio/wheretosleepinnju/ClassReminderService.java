@@ -276,9 +276,16 @@ public class ClassReminderService extends Service {
                 .build();
 
         try {
-            startForeground(SERVICE_NOTIF_ID, notification);
+            if (Build.VERSION.SDK_INT >= 34) {
+                // Android 14+ 必须传 foregroundServiceType，否则崩溃
+                startForeground(SERVICE_NOTIF_ID, notification,
+                        android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+            } else {
+                startForeground(SERVICE_NOTIF_ID, notification);
+            }
+            Log.i(TAG, "前台服务启动成功");
         } catch (Exception e) {
-            Log.w(TAG, "startForeground 失败: " + e.getMessage());
+            Log.e(TAG, "startForeground 失败: " + e.getMessage(), e);
         }
     }
 

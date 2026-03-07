@@ -109,6 +109,29 @@ public class MainActivity extends FlutterActivity {
                     break;
                 }
 
+                case "testNotification": {
+                    // 立即发一个测试通知，验证通知通道是否正常
+                    Log.i(TAG, "发送测试通知...");
+                    try {
+                        long now = System.currentTimeMillis();
+                        FluidCloudNotificationManager.getInstance(this).startClassReminder(
+                                "test_" + now,
+                                "测试课程",
+                                "测试教室 A101",
+                                "测试教师",
+                                now + 60000,   // 1分钟后"上课"
+                                now + 3600000, // 1小时后"下课"
+                                0
+                        );
+                        result.success(true);
+                        Log.i(TAG, "✅ 测试通知已发出");
+                    } catch (Exception e) {
+                        Log.e(TAG, "❌ 测试通知失败: " + e.getMessage(), e);
+                        result.error("TEST_FAILED", e.getMessage(), null);
+                    }
+                    break;
+                }
+
                 default:
                     result.notImplemented();
             }
@@ -128,6 +151,10 @@ public class MainActivity extends FlutterActivity {
         long startTimeMs = parseLongArg(call.argument("startTimeMs"));
         long endTimeMs   = parseLongArg(call.argument("endTimeMs"));
 
+        Log.i(TAG, "startClassReminder: " + courseName
+                + " start=" + startTimeMs + " end=" + endTimeMs
+                + " classroom=" + classroom);
+
         // 颜色
         int color = 0;
         String colorStr = call.argument("color");
@@ -135,20 +162,36 @@ public class MainActivity extends FlutterActivity {
             try {
                 color = Color.parseColor(colorStr);
             } catch (Exception e) {
-                // ignore bad color
+                Log.w(TAG, "颜色解析失败: " + colorStr);
             }
         }
 
         if (activityId == null || courseName == null || startTimeMs == 0) {
+            Log.e(TAG, "参数无效: activityId=" + activityId
+                    + " courseName=" + courseName + " startTimeMs=" + startTimeMs);
             result.error("INVALID_ARGS", "缺少必要参数: activityId, courseName, startTimeMs", null);
             return;
         }
 
-        // 通过前台服务启动，确保倒计时持续更新
-        ClassReminderService.startReminder(
-                this, activityId, courseName, classroom, teacher,
-                startTimeMs, endTimeMs, color
-        );
+        // 先直接发出通知（不依赖 Service，确保通知一定出现）
+        try {
+            FluidCloudNotificationManager.getInstance(this).startClassReminder(
+                    activityId, courseName, classroom, teacher,
+                    startTimeMs, endTimeMs, color);
+            Log.i(TAG, "✅ 通知已直接发出: " + courseName);
+        } catch (Exception e) {
+            Log.e(TAG, "❌ 直接发通知失败: " + e.getMessage(), e);
+        }
+
+        // 再启动前台服务维持倒计时更新（如果失败，至少通知已经在了）
+        try {
+            ClassReminderService.startReminder(
+                    this, activityId, courseName, classroom, teacher,
+                    startTimeMs, endTimeMs, color);
+            Log.i(TAG, "前台服务已启动");
+        } catch (Exception e) {
+            Log.w(TAG, "前台服务启动失败（通知仍然有效）: " + e.getMessage());
+        }
 
         result.success(true);
     }
